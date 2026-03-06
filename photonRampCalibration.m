@@ -1,4 +1,4 @@
-function [result] = photonRampCalibration(Data,gainFactor,wavelengths,spotSize,showPlot)
+function [result] = photonRampCalibration(Data,gainFactor,spotSize,showPlot)
 %PHOTONRAMPCALIBRATION ENTER SHORT DESCRIPTION HERE
 % ENTER ANALYSIS DESCRIPTIONS HERE
 %
@@ -39,7 +39,6 @@ function [result] = photonRampCalibration(Data,gainFactor,wavelengths,spotSize,s
 DEFAULTS
 Data:=DataObject
 gainFactor:=100
-wavelengths:=[-1]
 spotSize:=2.82e7
 showPlot:=0
 %}
@@ -53,27 +52,53 @@ showPlot:=0
 D = Data.Filter('type', 'lowpass',...
     'freq', 80).Split('groupBy','label');
 
-labelArray = NaN(length(D),1);
+labelArray = [];
 
 for idx = 1:length(D)
-    dataMat = D{idx,1}.getDataMatrix;
+    if length(D) > 1
+        dataMat = D{idx,1}.getDataMatrix;
+        label = D{idx,1}.Specs.Table.Label{1};
+        device = D{idx,1}.Specs.Table.led1{1};
+
+        if strcmp({device},'LED Back') == 1
+            lambda = D{idx,1}.Specs.Table.stimulus_LEDBack_wavelength{1};
+        else
+            lambda = D{idx,1}.Specs.Table.stimulus_LEDSide_wavelength{1};
+        end
+
+    elseif length(D) <= 1
+        dataMat = D.getDataMatrix;
+        label = D.Specs.Table.Label{1};
+        device = D.Specs.Table.led1{1};
+
+        if strcmp({device},'LED Back') == 1
+            lambda = D.Specs.Table.stimulus_LEDBack_wavelength{1};
+        else
+            lambda = D.Specs.Table.stimulus_LEDSide_wavelength{1};
+        end
+    end
+
     x = mean(dataMat.x{1},2) -1;
     y = mean(dataMat.y{1},2) .* -1 .* gainFactor;
-    label = D{idx,1}.Specs.Table.Label{1};
-    lambda = str2double(label(1:3));
+ 
     label = strrep(label,'_', ' ');
+    lambda = str2num(lambda);
 
-    photons = calPhotons(lambda,x,y,spotSize);
+    photons = calPhotons(lambda, x, y, spotSize, device);
     calData(idx) = photons;
-    labelArray(idx) = string(label);
+    labelArray = [labelArray; string(label)];
 
     %disp(label);
     %disp(y(end));
     
     if showPlot == 1
-        figure; 
-        line(photons.stimVoltage,photons.photonDensity);
+        figure;
+        line(photons.stimVoltage,photons.photonDensity, ...
+            'LineWidth', 1.5);
         title(label);
+        xlabel('Stimulus Voltage (V)','FontSize', 16);
+        ylabel('Photons/microns^{2}/second', 'FontSize',16);
+
     else
     end
 end
